@@ -1,0 +1,33 @@
+{
+  "name": "agentbench",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Windows 本地 AI 工作台",
+  "author": "AgentBench",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "npm run build && electron .",
+    "build": "tsc --noEmit && vite build --base ./",
+    "test": "node --test electron/model.test.cjs",
+    "dist": "npm run build && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "lucide-react": "1.92.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.3"
+  },
+  "build": {
+    "appId": "com.agentbench.desktop",
+    "productName": "AgentBench",
+    "directories": { "output": "release" },
+    "files": ["dist/**", "electron/*.cjs", "!electron/*.test.cjs", "build/icon.ico"],
+    "win": { "icon": "build/icon.ico" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

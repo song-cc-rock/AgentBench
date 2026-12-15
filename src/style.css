@@ -1,0 +1,169 @@
+:root {
+  color-scheme: dark;
+  --paper: #191919;
+  --hover: #2c2c2c;
+  --text: #eeedeb;
+  --muted: #aaa8a4;
+  --dim: #8e8b87;
+  --line: #303030;
+  --blue: #2383e2;
+  font: 15px/1.5 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  color: var(--text); background: var(--paper);
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #4a4946 transparent }
+body, h1, h2, p, fieldset { margin: 0 }
+button, input, textarea { color: inherit; font: inherit; background: none; border: none; padding: 0 }
+button, small, .line, .success, .pending, header, .brand, nav, .utilities, .task-title {
+  display: flex; align-items: center; gap: 7px;
+}
+button {
+  cursor: pointer; color: var(--muted); font-size: 14px; white-space: nowrap;
+  min-height: 29px; padding: 0 7px; border-radius: 5px; justify-content: center;
+}
+button:hover:not(:disabled) { background: var(--hover); color: var(--text) }
+button:active:not(:disabled) { background: #363636 }
+button:disabled { opacity: .55; cursor: default }
+button:focus-visible { outline: 2px solid #438bd3; outline-offset: 1px }
+svg { flex-shrink: 0; stroke-width: 1.8 }
+svg[width="24"] { width: 17px; height: 17px }
+.line { justify-content: space-between }
+.spacer { flex: 1 }
+.primary { background: var(--blue); color: white; min-height: 34px; padding: 0 13px; font-weight: 500; border-radius: 7px }
+.primary:hover:not(:disabled) { background: #1b73c9; color: white }
+.icon { width: 29px; flex-shrink: 0; padding: 0 }
+.app { height: 100vh; display: flex; flex-direction: column }
+header {
+  flex-shrink: 0; height: 56px; padding: 0 162px 0 26px; gap: 0;
+  border-bottom: 1px solid var(--line); -webkit-app-region: drag; user-select: none;
+}
+header button { -webkit-app-region: no-drag }
+.brand { gap: 9px; font-size: 18px; font-weight: 650; letter-spacing: -.55px }
+.brand img { width: 26px }
+nav { gap: 8px; margin-left: 38px; height: 100% }
+nav button { position: relative; height: 34px; font-size: 14px; padding: 0 13px }
+nav button[aria-current] { color: var(--text); font-weight: 600; background: #2c2c2b }
+.utilities { margin-left: auto; gap: 9px }
+.utilities::after { content: ""; height: 17px; border-right: 1px solid #393939; margin-left: 3px }
+kbd { font: 12px "Segoe UI", sans-serif; padding: 0 5px 1px; border: 1px solid #424242; border-radius: 4px }
+.match { min-height: 36px; width: 100%; justify-content: flex-start; gap: 10px; color: #cdcbc8 }
+.match span, .past strong, .past span, .use strong, .answer .line span {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+main { flex: 1; overflow-y: auto }
+.desk { padding: clamp(86px, 17vh, 205px) max(6%, (100% - 784px) / 2) 54px }
+h1, h2 { color: #f1f0ee; line-height: 1.24 }
+h1 { font-size: 30px; font-weight: 650; letter-spacing: -.6px }
+.desk h1 { font-size: 34px; text-align: center; margin: 0 0 32px .45em }
+h2 { font-size: 16px; font-weight: 600 }
+.composer { background: #222; border: 1px solid #3c3c3b; border-radius: 16px; padding: 21px 21px 16px }
+.composer:focus-within { border-color: #696967 }
+.composer textarea { display: block; width: 100%; min-height: 105px; max-height: 33vh; field-sizing: content; resize: none; font-size: 16px; outline: none; line-height: 1.65 }
+::placeholder { color: var(--dim); opacity: 1 }
+.tools { margin-top: 9px; gap: 10px }
+.model { min-width: 0; max-width: 77%; justify-content: flex-start; margin-left: -6px }
+.status { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px }
+.status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 8px 2px 2px; border-radius: 50%; background: #7e7e7a }
+.status.ready::before { background: #4dab78 }
+.status.bad::before { background: #e06c60 }
+.send { width: 34px; padding: 0 }
+.templates, .answer { margin-top: 34px }
+.templates > .line, .answer > .line { margin-bottom: 12px }
+.templates .line button { font-size: 13px; gap: 4px }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+.row { display: flex; align-items: center }
+.cards .row {
+  position: relative; border-radius: 11px; border: 1px solid #353534;
+  background: #1f1f1f; transition: border-color .15s, background .15s;
+}
+.cards .row:hover { border-color: #4a4a49; background: #242424 }
+.use, .past { flex: 1; min-width: 0; text-align: left; flex-direction: column; align-items: flex-start }
+.use, .use:hover:not(:disabled) { background: transparent; color: var(--muted); border-radius: inherit }
+.use { padding: 17px 16px; height: 100%; gap: 10px; white-space: normal; justify-content: flex-start }
+.task-title { width: 100%; gap: 9px }
+.use strong, .past strong { color: var(--text); font-size: 15px; font-weight: 500; max-width: 100% }
+.task-title > svg:first-child { color: #95bddd }
+.cards .row:nth-child(3n + 2) .task-title > svg:first-child { color: #bfa9df }
+.cards .row:nth-child(3n) .task-title > svg:first-child { color: #d8b279 }
+.task-title > svg:last-child { color: var(--dim); margin-left: auto }
+.use:has(+ .icon) .task-title { padding-right: 22px }
+.cards .icon { position: absolute; top: 14px; right: 9px }
+.summary {
+  font-size: 13px; line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.answer .line { gap: 10px; color: var(--muted); font-size: 13px }
+article { white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--line); padding: 16px 0 4px; line-height: 1.8 }
+.pending, p.bad { margin: 16px 0 }
+.pending { color: var(--muted) }
+.spin { animation: rotate 1s linear infinite }
+@keyframes rotate { to { transform: rotate(360deg) } }
+.settings { padding: clamp(60px, 12vh, 145px) max(6%, (100% - 650px) / 2) 46px }
+.intro { margin: 11px 0 28px; color: var(--muted); font-size: 14px }
+fieldset {
+  display: grid; grid-template-columns: 118px minmax(0, 1fr); align-items: center; gap: 22px 12px;
+  border: 0; border-top: 1px solid var(--line); padding: 30px 0 0; min-width: 0;
+}
+label { display: block; font-weight: 500; margin: 18px 0 6px; font-size: 14px }
+fieldset label { margin: 0 }
+input, form textarea {
+  border: 1px solid #3b3b3a; background: #222; border-radius: 7px;
+  outline: 0; display: block; padding: 10px 12px; width: 100%; font-size: 14px;
+}
+input:focus, form textarea:focus { border-color: #2977b7; box-shadow: 0 0 0 2px #2776b53b }
+.settings input { font-family: Consolas, monospace }
+input::placeholder { font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif }
+.password { position: relative }
+.password input { padding-right: 44px }
+.password button { position: absolute; right: 6px; top: 6px }
+small { grid-column: 2; margin-top: -10px; font-size: 13px; color: var(--dim) }
+.message { min-height: 50px; font-size: 14px; padding: 13px 0 13px 130px }
+.bad, .danger, .danger:hover:not(:disabled) { color: #fa928a }
+.success { color: #72c99f }
+.actions { gap: 12px; border-top: 1px solid var(--line); padding-top: 22px }
+.actions .primary { min-height: 34px; min-width: 106px }
+dialog { width: min(484px, 90%); max-height: 80vh; padding: 0; border: 1px solid #424242; border-radius: 10px; background: #242424; color: inherit; box-shadow: 0 14px 60px #0006 }
+dialog::backdrop { background: #0008 }
+.panel { padding: 19px 22px 22px }
+.panel .primary { margin: 20px 0 0 auto }
+.panel textarea { min-height: 110px; resize: vertical }
+.panel > input { margin: 14px 0 9px }
+.hint { font-size: 14px; color: var(--muted); margin: 14px 0 }
+.panel .row { border-top: 1px solid #353535 }
+.past { gap: 2px; padding: 12px 6px }
+.past strong, .past span { width: 100% }
+.past span { font-size: 13px }
+@media (max-width: 870px) {
+  header { padding-left: 18px; padding-right: 152px }
+  .utilities span, kbd { display: none }
+  nav { margin-left: 22px }
+  .use { padding: 14px 12px }
+  .cards .icon { top: 11px }
+}
+@media (max-width: 670px) {
+  header { padding: 0 5%; height: 92px; flex-wrap: wrap; align-content: flex-start }
+  .brand { width: 100%; height: 43px; font-size: 16px }
+  .brand img { width: 22px }
+  nav { margin: 0; height: 43px; gap: 3px }
+  nav button { padding: 0 10px }
+  .utilities { gap: 3px }
+  .utilities::after { display: none }
+  .cards { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  .use { gap: 5px; padding: 12px 14px }
+  .cards .icon { top: 9px }
+  .answer .line span { display: none }
+  .composer { padding: 16px }
+  .desk, .settings { padding-top: 54px }
+  .desk h1 { font-size: 29px; margin-bottom: 24px }
+  .settings h1 { font-size: 26px }
+  .intro { margin-bottom: 18px }
+  fieldset { display: block; padding-top: 18px }
+  fieldset label { margin: 14px 0 6px }
+  fieldset label:first-child { margin-top: 0 }
+  small { margin-top: 12px }
+  .message { padding-left: 0; min-height: 38px }
+}
+@media (max-height: 680px) {
+  .desk, .settings { padding-top: 38px }
+  .composer textarea { min-height: 76px }
+  .templates, .answer { margin-top: 22px }
+}
