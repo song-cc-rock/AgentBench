@@ -12,7 +12,7 @@ function normalizeConfig(input) {
   }
   const model = String(input.model ?? '').trim()
   const apiKey = String(input.apiKey ?? '').trim()
-  if (!model) throw new Error('请填写模型名称。')
+  if (!model) throw new Error('请填写模型 ID。')
   if (!local && !apiKey) throw new Error('非本机服务需要提供 API 密钥。')
   if (/[\r\n]/.test(apiKey)) throw new Error('API 密钥中不能包含换行。')
   return { baseUrl: url.href.replace(/\/+$/, ''), model, apiKey }
@@ -43,7 +43,7 @@ async function complete(config, body, signal) {
   if (status >= 300 && status < 400) throw new Error('已阻止重定向，请使用最终 API 地址。')
   if (status === 401 || status === 403) throw new Error('认证失败，请检查 API 密钥和模型访问权限。')
   if (status === 429) throw new Error('请求过于频繁或额度不足，请检查服务配额。')
-  if (!response.ok) throw new Error('模型服务返回 HTTP ' + status + '，请检查地址、模型名和接口兼容性。')
+  if (!response.ok) throw new Error('模型服务返回 HTTP ' + status + '，请检查地址、模型 ID 和接口兼容性。')
   return data?.choices?.[0]?.message
 }
 

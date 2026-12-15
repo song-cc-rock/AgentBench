@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowRight, ArrowUp, ArrowUpRight, Bookmark, Check, ChevronDown, ClipboardList,
-  Copy, FileText, History, LoaderCircle, PenLine, Plus, Search, Square, Trash2, X
+  ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardList,
+  Copy, FileText, History, LoaderCircle, PenLine, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X
 } from 'lucide-react'
 import { ModelSettings } from './ModelSettings'
+import { TaskOverview, Elapsed, duration, type RecordItem } from './TaskOverview'
 import logo from './logo.svg'
 import './style.css'
 
 type Template = { name: string, text: string }
-type RecordItem = { date: number, prompt: string, answer: string, model: string }
 const templates = [
   { icon: FileText, name: '提炼要点', text: '分条列出下文的核心观点。' },
   { icon: ClipboardList, name: '会议纪要', text: '整理会议结论、待办和负责人。' },
@@ -35,9 +35,16 @@ function Dialog({ title, close, children }: { title: string, close: () => void, 
 
 function App() {
   const [settings, showSettings] = useState(false)
-  const [model, setModel] = useState<Connection | null>(null)
+  const [editing, showEditor] = useState(false)
+  const [today, setToday] = useState(() => new Date())
+  const [profiles, setProfiles] = useState<Connections>({ activeId: null, connections: [] })
+  const model = profiles.connections.find(item => item.id === profiles.activeId)
+  const menu = useRef<HTMLDivElement>(null)
+  const [switching, setSwitching] = useState(false)
   const [readError, setReadError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [started, setStarted] = useState<number>()
+  const busy = saving || started !== undefined
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [result, setResult] = useState<RecordItem>()
@@ -49,14 +56,21 @@ function App() {
   const prompt = useRef<HTMLTextAreaElement>(null)
   const shortcuts = [...tasks.map(task => ({ ...task, icon: Bookmark })), ...templates]
 
+  useEffect(() => {
+    const next = new Date(today).setHours(24, 0, 0, 0)
+    const timer = window.setTimeout(() => setToday(new Date()), next - Date.now())
+    return () => window.clearTimeout(timer)
+  }, [today])
+
   function search() {
+    menu.current?.hidePopover()
     setQuery('')
     setModal('search')
   }
 
   useEffect(() => {
     window.bench.settings().then(reply => {
-      setModel(reply.data ?? null)
+      if (reply.data) setProfiles(reply.data)
       setReadError(reply.error ?? '')
     })
   }, [])
@@ -83,6 +97,7 @@ function App() {
   }
 
   function openTask(value: string, entry?: RecordItem) {
+    showEditor(true)
     setText(value)
     setError('')
     setResult(entry)
@@ -92,23 +107,43 @@ function App() {
     if (!entry) requestAnimationFrame(() => prompt.current?.focus())
   }
 
+  function update(value: Connections) {
+    setProfiles(value)
+    setReadError('')
+    setError('')
+  }
+
+  async function choose(id: string) {
+    menu.current?.hidePopover()
+    if (id !== profiles.activeId) {
+      setSwitching(true)
+      const reply = await window.bench.selectModel(id)
+      setSwitching(false)
+      if (reply.error !== undefined) return setError(reply.error)
+      update(reply.data)
+    }
+    prompt.current?.focus()
+  }
+
   async function run() {
-    if (busy) return
+    if (busy || switching) return
     if (!model) return showSettings(true)
     if (!text.trim()) return prompt.current?.focus()
     setError('')
     setResult(undefined)
-    setBusy(true)
+    const start = Date.now()
+    setStarted(start)
     setCopied(false)
     try {
-      const reply = await window.bench.ask(text)
+      const reply = await window.bench.ask(text, model)
       if (reply.error !== undefined) return setError(reply.error)
-      const entry = { date: Date.now(), prompt: text, answer: reply.data, model: model.model }
+      const date = Date.now()
+      const entry = { date, durationMs: date - start, prompt: text, answer: reply.data, model: model.model, displayName: model.displayName }
       setResult(entry)
       const list = [entry, ...history].slice(0, 30)
       if (save('history', list)) setHistory(list)
     } finally {
-      setBusy(false)
+      setStarted(undefined)
     }
   }
 
@@ -120,8 +155,9 @@ function App() {
     <header>
       <div className="brand"><img src={logo} alt="" />AgentBench</div>
       <nav aria-label="主导航">
-        <button aria-current={!settings ? 'page' : undefined} disabled={busy} onClick={() => showSettings(false)}>工作台</button>
-        <button aria-current={settings ? 'page' : undefined} disabled={busy} onClick={() => showSettings(true)}>模型配置</button>
+        <button aria-current={!settings ? 'page' : undefined} disabled={saving}
+          onClick={() => settings ? showSettings(false) : showEditor(false)}>工作台</button>
+        <button aria-current={settings ? 'page' : undefined} disabled={busy || switching} onClick={() => showSettings(true)}>模型配置</button>
       </nav>
       <div className="utilities">
         <button disabled={busy} aria-label="搜索工作区" title="搜索工作区 · Ctrl K" onClick={search}>
@@ -133,13 +169,14 @@ function App() {
       </div>
     </header>
 
-    {settings ? <ModelSettings saved={model} readError={readError} busy={busy} setBusy={setBusy}
-      update={value => { setModel(value); setReadError(''); setError('') }} back={() => showSettings(false)} /> :
-      <main className="desk">
-        <h1>{result ? '任务详情' : '今天想做什么？'}</h1>
+    {settings ? <ModelSettings profiles={profiles} readError={readError} busy={saving} setBusy={setSaving}
+      update={update} back={() => showSettings(false)} /> :
+      editing ? <main className="desk" key="editor">
+        <button className="back" onClick={() => showEditor(false)}><ArrowLeft />返回工作台</button>
+        <h1>{result ? '任务详情' : busy ? '执行任务' : '新建任务'}</h1>
         <section className="composer">
           <textarea aria-label="任务内容" ref={prompt} value={text} readOnly={busy}
-            placeholder={model ? '输入的文字将发送至所选模型…' : '描述任务，或粘贴需要处理的文字…'}
+            placeholder="描述任务要求，粘贴需要处理的文字…"
             onChange={e => { setText(e.target.value); setError(''); setResult(undefined) }}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -148,46 +185,102 @@ function App() {
               }
             }} />
           <div className="line tools">
-            {model ? <button className="model" disabled={busy} onClick={() => showSettings(true)} title={model.baseUrl}>
-              <span className="status ready">{model.model} · {new URL(model.baseUrl).host}</span>
-              <ChevronDown size={14} />
-            </button> : <span className="status">未连接模型</span>}
+            {model ? <>
+              <button className="model" disabled={busy || switching} popoverTarget="model-menu"
+                aria-label="切换模型" aria-haspopup="menu" title={model.model + ' · ' + model.baseUrl}>
+                <span className="status ready">{model.displayName || model.model}</span>
+                <ChevronDown size={14} />
+              </button>
+              <div id="model-menu" className="model-menu" popover="auto" ref={menu} role="menu" aria-label="选择模型"
+                onToggle={e => {
+                  if (e.newState === 'open') e.currentTarget.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus()
+                }}
+                onKeyDown={e => {
+                  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+                  e.preventDefault()
+                  const options = Array.from(e.currentTarget.querySelectorAll('button'))
+                  const index = options.indexOf(e.target as HTMLButtonElement)
+                  options[(index + (e.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length].focus()
+                }}>
+                <div className="model-options">
+                  {profiles.connections.map(item => <button key={item.id} role="menuitemradio"
+                    aria-checked={item.id === model.id} onClick={() => choose(item.id)}
+                    title={item.model + ' · ' + item.baseUrl}>
+                    <span>{item.displayName || item.model}</span>
+                    {item.id === model.id && <Check />}
+                  </button>)}
+                </div>
+                <button onClick={() => showSettings(true)}><SlidersHorizontal />管理模型</button>
+              </div>
+            </> : <span className="status">未连接模型</span>}
             <div className="spacer" />
             {busy ? <button className="primary" onClick={window.bench.cancel}><Square size={13} />停止</button>
               : !model ? <button className="primary" onClick={() => showSettings(true)}>配置模型 <ArrowRight /></button>
-              : <button className="primary send" aria-label="发送" title="发送 · Enter" disabled={!text.trim()} onClick={run}><ArrowUp size={21} /></button>}
+              : <button className="primary" title="运行任务 · Enter" disabled={switching || !text.trim()} onClick={run}><Play size={15} />运行任务</button>}
           </div>
         </section>
         {error && <p className="bad" role="alert">{error}</p>}
-        {busy ? <p className="pending" role="status"><LoaderCircle className="spin" />正在处理…</p> :
-          result ? <section className="answer">
-            <div className="line"><h2>结果</h2><span>{result.model}</span><div className="spacer" />
+        {started !== undefined && <p className="pending" role="status"><LoaderCircle className="spin" />运行中 · <Elapsed start={started} /></p>}
+        {result && <section className="answer">
+            <div className="line"><h2>结果</h2><span title={result.model}>{result.displayName || result.model}</span><div className="spacer" />
               <button aria-label="复制结果" onClick={async () => { await navigator.clipboard.writeText(result.answer); setCopied(true) }}>
                 {copied ? <Check /> : <Copy />}{copied ? '已复制' : '复制'}</button>
               <button onClick={() => openTask('')}><Plus />新任务</button>
             </div>
             <article>{result.answer}</article>
-          </section> :
+          </section>}
+      </main> :
+      <main className="home" key="home">
+        <div className="line home-title">
+          <h1>工作台</h1>
+          <time>{today.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</time>
+          <div className="spacer" />
+          <button className="primary" disabled={busy} onClick={() => openTask('')}><Plus />新建任务</button>
+        </div>
+        {error && <p className="bad" role="alert">{error}</p>}
+        {text.trim() && !result && <button className={busy ? 'ongoing' : 'draft'} onClick={() => showEditor(true)}>
+          {started !== undefined ? <><LoaderCircle className="spin" />运行中 · <Elapsed start={started} /></> : <><PenLine />草稿</>}
+          <span className="preview">{text}</span>{busy ? '查看任务' : '继续编辑'}<ChevronRight />
+        </button>}
+        <div className="dashboard">
           <section className="templates">
             <div className="line"><h2>常用任务</h2>
-              <button onClick={() => setModal('save')}><Plus />添加</button>
+              <button disabled={busy} onClick={() => setModal('save')}><Plus />添加</button>
             </div>
             <div className="cards">{shortcuts.map((task, index) => {
               const Icon = task.icon
               return <div className="row" key={index}>
-                <button className="use" onClick={() => openTask(task.text + '\n\n')}>
+                <button className="use" disabled={busy} onClick={() => openTask(task.text + '\n\n')}>
                   <span className="task-title"><Icon /><strong>{task.name}</strong>
                     {index >= tasks.length && <ArrowUpRight size={15} />}
                   </span>
                   <span className="summary">{task.text}</span>
                 </button>
-                {index < tasks.length && <button className="icon" aria-label={'移除' + task.name} onClick={() => {
+                {index < tasks.length && <button className="icon" disabled={busy} aria-label={'移除' + task.name} onClick={() => {
                   const list = tasks.filter((_, i) => i !== index)
                   if (save('tasks', list)) setTasks(list)
                 }}><Trash2 /></button>}
               </div>
             })}</div>
-          </section>}
+          </section>
+          <section className="recent">
+            <div className="line"><h2>最近执行</h2>
+              <button disabled={busy} onClick={() => setModal('history')}>查看全部<ChevronRight size={15} /></button>
+            </div>
+            {history.length ? <div className="runs">
+              <div className="columns"><span>任务</span><span>模型</span><span>耗时</span><span>完成时间</span></div>
+              {history.slice(0, 6).map(item => <button key={item.date} className="columns recent-row"
+                disabled={busy} onClick={() => openTask(item.prompt, item)}>
+                <span><CircleCheck size={16} />{item.prompt}</span>
+                <span>{item.displayName || item.model}</span><span>{duration(item.durationMs)}</span>
+                <time>{new Date(item.date).toLocaleString('zh-CN', {
+                  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+                })}</time>
+              </button>)}
+            </div> : <div className="empty"><History />还没有执行记录</div>}
+          </section>
+          <TaskOverview history={history} today={today} running={busy} model={model} configure={() => showSettings(true)} />
+        </div>
       </main>}
 
     {modal === 'search' && <Dialog title="搜索工作区" close={() => setModal(null)}>
@@ -220,7 +313,7 @@ function App() {
       {history.map((item, i) => <div className="row" key={item.date}>
         <button className="past" onClick={() => openTask(item.prompt, item)}>
           <strong>{item.prompt}</strong>
-          <span>{new Date(item.date).toLocaleString('zh-CN')} · {item.model}</span>
+          <span>{new Date(item.date).toLocaleString('zh-CN')} · {item.displayName || item.model}</span>
         </button>
         <button className="icon" aria-label="删除记录" onClick={() => {
           const list = history.filter((_, n) => n !== i)

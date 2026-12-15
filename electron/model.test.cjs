@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const http = require('node:http')
 const { normalizeConfig, probe, ask } = require('./model.cjs')
+const { readConnections, summary, saveModel, selectModel, removeModel } = require('./connections.cjs')
 
 // 本地服务按顺序返回预置响应，记录真实收到的请求，便于独立核验。
 async function fixture(t, ...responses) {
@@ -29,6 +30,46 @@ const call = {
     { id: 'id1', type: 'function', function: { name: 'bench_check', arguments: '{}' } }
   ]
 }
+
+test('旧版配置可直接改显示名称，不重新请求模型，不暴露密钥', async () => {
+  const old = { baseUrl: 'https://example.invalid/v1', model: 'model-id', apiKey: 'old-key' }
+  const state = readConnections(old)
+  const id = state.activeId
+  const { latencyMs } = await saveModel(state, { id, ...old, displayName: ' 日常 ', reuseKey: true, apiKey: '' })
+  assert.equal(latencyMs, undefined)
+  assert.deepEqual(summary(state), {
+    activeId: id, connections: [{ id, baseUrl: old.baseUrl, model: old.model, displayName: '日常', hasKey: true }]
+  })
+  assert.equal(readConnections(state).connections[0].apiKey, old.apiKey)
+  await assert.rejects(saveModel(state, {
+    ...old, id, reuseKey: true, apiKey: '', baseUrl: 'https://other.invalid/v1'
+  }), /地址/)
+})
+
+test('相同模型 ID 的配置独立切换，按所选凭据请求，删除当前项才回退', async t => {
+  const { config, requests } = await fixture(t, call, body => ({ content: body.messages.at(-1).content }),
+    { content: 'ok' }, { content: 'ok' }, (_, res) => res.writeHead(401).end())
+  const state = readConnections({ ...config, apiKey: 'first-key' })
+  const first = state.activeId
+  const { id: second } = await saveModel(state, { ...config, apiKey: 'second-key', displayName: '备用' })
+  assert.notEqual(first, second)
+  assert.equal(state.activeId, second)
+  await ask(selectModel(state, first), '一')
+  await ask(selectModel(state, second), '二')
+  assert.deepEqual(requests.slice(2).map(r => r.auth), ['Bearer first-key', 'Bearer second-key'])
+  assert.ok(requests.every(r => r.payload.model === config.model && !r.payload.displayName))
+  const before = structuredClone(state)
+  await assert.rejects(saveModel(state, { id: first, ...config, apiKey: 'invalid' }), /认证/)
+  assert.deepEqual(state, before)
+  const copy = structuredClone(state)
+  removeModel(copy, first)
+  assert.equal(copy.activeId, second)
+  removeModel(state, second)
+  assert.equal(state.activeId, first)
+  assert.throws(() => selectModel(state, second), /配置/)
+  removeModel(state, first)
+  assert.deepEqual(state, { activeId: null, connections: [] })
+})
 
 test('规范化地址，拒绝 URL 凭据、查询、片段和非回环明文传输', () => {
   const config = { baseUrl: ' https://example.org/v1/ ', model: ' model-a ', apiKey: ' key ' }

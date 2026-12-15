@@ -2,7 +2,8 @@ const { app, BrowserWindow, ipcMain, safeStorage, session } = require('electron'
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
-const { normalizeConfig, probe, ask } = require('./model.cjs')
+const { ask } = require('./model.cjs')
+const { readConnections, summary, findModel, selectModel, removeModel, saveModel } = require('./connections.cjs')
 
 const entry = path.join(__dirname, '../dist/index.html')
 let active
@@ -10,16 +11,27 @@ let active
 function installHandlers() {
   const file = path.join(app.getPath('userData'), 'connection.bin')
   const trusted = event => event.senderFrame?.url === pathToFileURL(entry).href
-  const summary = config => config && ({
-    baseUrl: config.baseUrl, model: config.model, hasKey: !!config.apiKey
-  })
-
   function read() {
-    if (!fs.existsSync(file)) return null
+    if (!fs.existsSync(file)) return readConnections()
     try {
-      return normalizeConfig(JSON.parse(safeStorage.decryptString(fs.readFileSync(file))))
+      return readConnections(JSON.parse(safeStorage.decryptString(fs.readFileSync(file))))
     } catch {
-      throw new Error('无法读取本机配置，请移除后重新连接。')
+      throw new Error('无法读取本机模型配置，请检查当前 Windows 用户和系统加密服务。')
+    }
+  }
+
+  function write(state) {
+    try {
+      if (!state.connections.length) {
+        fs.rmSync(file + '.tmp', { force: true })
+        fs.rmSync(file, { force: true })
+      } else {
+        fs.writeFileSync(file + '.tmp', safeStorage.encryptString(JSON.stringify(state)))
+        fs.renameSync(file + '.tmp', file)
+      }
+      return summary(state)
+    } catch {
+      throw new Error('无法保存模型配置，请检查本机存储权限。')
     }
   }
 
@@ -39,31 +51,36 @@ function installHandlers() {
 
   handle('settings', () => summary(read()))
   handle('connect', async (input, signal) => {
-    // 已保存的密钥只能复用于原地址，绝不随新地址发送。
-    if (input.reuseKey) {
-      const old = read()
-      if (!old || input.baseUrl.trim() !== old.baseUrl) throw new Error('地址已更改，请重新输入密钥。')
-      input.apiKey = old.apiKey
-    }
-    const config = normalizeConfig(input)
     if (!safeStorage.isEncryptionAvailable()) throw new Error('系统加密服务不可用，无法保存配置。')
-    const { latencyMs } = await probe(config, signal)
-    signal.throwIfAborted()
-    try {
-      fs.writeFileSync(file + '.tmp', safeStorage.encryptString(JSON.stringify(config)))
-      fs.renameSync(file + '.tmp', file)
-    } catch {
-      throw new Error('无法保存模型配置，请检查本机存储权限。')
+    const state = read()
+    const before = JSON.stringify(state)
+    const result = await saveModel(state, input, signal)
+    if (JSON.stringify(read()) !== before) {
+      throw new Error('其他窗口已修改模型配置，请刷新后重试。')
     }
-    return { ...summary(config), latencyMs }
+    return { ...result, settings: write(state) }
   })
-  handle('disconnect', () => {
-    fs.rmSync(file + '.tmp', { force: true })
-    fs.rmSync(file, { force: true })
+  handle('selectModel', id => {
+    const state = read()
+    selectModel(state, id)
+    return write(state)
   })
-  handle('ask', async (prompt, signal) => {
-    const config = read()
-    if (!config) throw new Error('请先连接模型。')
+  handle('disconnect', id => {
+    // 仅在用户确认移除损坏的配置，且文件仍无法读取时允许整体移除。
+    if (id === null) {
+      try { read() } catch { return write(readConnections()) }
+      throw new Error('配置已变更，请刷新后重试。')
+    }
+    const state = read()
+    removeModel(state, id)
+    return write(state)
+  })
+  handle('ask', async ({ prompt, target }, signal) => {
+    // 以发送时界面选中的模型为准，避免其他窗口切换配置导致请求发错地址。
+    const config = findModel(read(), target.id)
+    if (target.baseUrl !== config.baseUrl || target.model !== config.model) {
+      throw new Error('模型配置已更改，请重新选择。')
+    }
     const answer = await ask(config, prompt, signal)
     signal.throwIfAborted()
     return answer
