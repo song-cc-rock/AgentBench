@@ -131,3 +131,41 @@ test('拒绝重定向，不透传服务端错误正文，不发送已取消的�
   await assert.rejects(ask(config, '你好', AbortSignal.abort()), /取消/)
   assert.equal(requests.length, 2)
 })
+
+const action = (name, id, args = '{}') => ({
+  id, type: 'function', function: { name, arguments: args }
+})
+
+test('任务由模型连续选择日志与网页，保留工具关联及推理模型所需的上下文', async t => {
+  const { config, requests } = await fixture(t,
+    { role: 'assistant', reasoning_content: '上下文', tool_calls: [action('analyze_logs', 'a')] },
+    { role: 'assistant', tool_calls: [action('read_page', 'b')] },
+    { role: 'assistant', content: '核对完成' })
+  const invoked = []
+  const result = await ask(config, '对照文档分析日志', undefined, async name => {
+    invoked.push(name)
+    return { content: name + ' 的结果' }
+  })
+  assert.equal(result, '核对完成')
+  assert.deepEqual(invoked, ['analyze_logs', 'read_page'])
+  assert.deepEqual(requests[0].payload.tools.map(tool => tool.function.name), invoked)
+  assert.equal(requests[1].payload.messages.at(-2).reasoning_content, '上下文')
+  assert.equal(requests[2].payload.tools, undefined)
+  assert.deepEqual(requests[2].payload.messages.filter(m => m.role === 'tool').map(m => [m.tool_call_id, m.content]),
+    [['a', 'analyze_logs 的结果'], ['b', 'read_page 的结果']])
+})
+
+test('工具拒绝未知动作、指定本地路径或重复调用，选择仅本地时不再请求模型', async t => {
+  const first = action('analyze_logs', 'a')
+  const { config, requests } = await fixture(t, ...[
+    [action('unknown', 'x')], [action('analyze_logs', 'y', '{"path":"other"}')],
+    [first, first], [first]
+  ].map(tool_calls => ({ role: 'assistant', tool_calls })))
+  let calls = 0
+  const execute = async () => { calls++; return { content: '本机摘要', localOnly: true } }
+  for (let i = 0; i < 3; i++) await assert.rejects(ask(config, '日志', undefined, execute), /工具/)
+  assert.equal(calls, 0)
+  assert.equal(await ask(config, '日志', undefined, execute), '本机摘要')
+  assert.equal(requests.length, 4)
+  assert.equal(calls, 1)
+})
