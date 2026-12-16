@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>AgentBench 浏览器连接</title>
+  <style>
+    :root { color-scheme: dark; font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif; background: #191919; color: #eeedeb }
+    * { box-sizing: border-box }
+    body { width: 352px; margin: 0; padding: 16px }
+    header, .row, li { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+    strong { font-size: 16px }
+    section { border-top: 1px solid #353535; margin-top: 14px; padding-top: 14px }
+    h2, p, ul { margin: 0; padding: 0 }
+    h2, label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px }
+    #status, .hint { color: #aaa8a4; font-size: 12px }
+    #status.connected { color: #71cfac }
+    #current-site, li span { overflow-wrap: anywhere }
+    #current-site { font-weight: 600 }
+    input, button { font: inherit; border: 0; border-radius: 6px; color: inherit }
+    input { flex: 1; min-width: 0; padding: 6px 9px; background: #242424; border: 1px solid #484848 }
+    button { flex: none; background: #2d2d2d; padding: 5px 10px; cursor: pointer; font-size: 13px }
+    button:hover:enabled { background: #414141 }
+    button:disabled { opacity: .55; cursor: default }
+    :focus-visible { outline: 2px solid #69adf1; outline-offset: 1px }
+    #authorize-tapd { width: 100%; background: #216fbd; padding: 7px; margin-top: 10px; color: white }
+    #authorize-tapd:hover:enabled { background: #2383e2 }
+    #authorize-tapd:disabled { opacity: 1; color: #bbb; background: #2c2c2c }
+    #pair-code { display: block; font: 600 24px/1.5 Consolas, monospace; letter-spacing: 5px; color: #94c9ff; text-align: center }
+    #pair-check, #pair-form { margin-top: 10px }
+    #reconnect { background: transparent; padding: 3px 0; color: #94c9ff }
+    #reconnect:hover { text-decoration: underline }
+    #sites { max-height: 105px; overflow-y: auto }
+    li { padding: 4px 0; font-size: 13px }
+    .hint, #reconnect { margin-top: 6px }
+    #message:not(:empty) { margin-top: 10px; font-size: 13px; color: #f2c188 }
+  </style>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header><strong>AgentBench</strong><span id="status" role="status">检查连接中</span></header>
+  <p id="message" role="alert"></p>
+  <p class="hint">任务读取已授权的远程网页后，会将脱敏内容自动发送给所选模型。本机内容仍需确认。</p>
+  <section>
+    <h2>TAPD · 我的工作</h2>
+    <p id="guide" class="hint">先在工作台打开「浏览器配置」，再允许读取 www.tapd.cn。</p>
+    <button id="authorize-tapd" disabled>连接并授权 TAPD</button>
+    <div id="pair-check" role="status" hidden>
+      <strong id="pair-code"></strong>
+      <p>请核对工作台上的六位数字。相同时在工作台点「确认连接」。现在可以关闭此弹窗。</p>
+    </div>
+    <p class="hint">在普通浏览器中保持 TAPD 登录即可。后台读取「我的工作」后，临时标签页会自动关闭。</p>
+    <button id="reconnect" aria-expanded="false" aria-controls="pair-form">手动配对</button>
+    <form id="pair-form" hidden>
+      <label for="pair-key">桌面端连接码 · 更换后需重新授权站点</label>
+      <div class="row">
+        <input id="pair-key" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴桌面端的连接码" required>
+        <button id="save-pair" type="submit">保存</button>
+      </div>
+    </form>
+  </section>
+  <section>
+    <h2>当前站点</h2>
+    <div class="row">
+      <p id="current-site">正在识别…</p>
+      <button id="authorize" disabled>授权此站点</button>
+    </div>
+    <p class="hint">允许读取可见文字，在原标签页翻页。仅授权可信站点，不同端口需分别授权。</p>
+  </section>
+  <section>
+    <h2>已授权站点</h2>
+    <ul id="sites"></ul>
+    <p class="hint" id="empty">暂无授权</p>
+  </section>
+</body>
+</html>

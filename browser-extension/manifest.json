@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "AgentBench 浏览器助手",
+  "version": "0.2.0",
+  "description": "连接本机 AgentBench，在后台读取已授权的 TAPD 我的工作，支持可见列表翻页。",
+  "minimum_chrome_version": "126",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3Zi+TfQSKiOOK/V9KETmCxhKC+KQBhayL+UFpyZLvZ/wwHXSSMw5ohk2MIIzHE0kBQAM+JbWn0VgtOdAnNHUhQBvSJa40oznY4cn9Zxn3F4dXY459VnouUw1z4IoIA3hKne80B6mW6m7QZG6Qe1f3KkThb2bXJxcH+i+PuN6Awejy5rzhqZLuMS6JZHApi6RvRKXfRRVJgeJyRucBWCeCPvJu9y7eV3Wve38D5r05ua++5Pm0EzHYjR7PNqGLxD/sVCelCRtmijqzX75lo1cN/YeXSQmuu+zWKcbSXunoNmMb8u9FHjtIbGhSG9sfyBMdGzw/b0dzmBXsyUG+eFNwwIDAQAB",
+  "permissions": ["activeTab", "storage", "scripting", "alarms"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "action": { "default_popup": "popup.html" },
+  "background": { "service_worker": "worker.js" }
+}
