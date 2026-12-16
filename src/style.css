@@ -42,11 +42,14 @@ header button { -webkit-app-region: no-drag }
 nav { gap: 8px; margin-left: 38px; height: 100% }
 nav button { position: relative; height: 34px; font-size: 14px; padding: 0 13px }
 nav button[aria-current] { color: var(--text); font-weight: 600; background: #2c2c2b }
+.browser-nav::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dim) }
+.browser-nav[data-ready=connected]::after { background: #d8aa60 }
+.browser-nav[data-ready=yes]::after { background: #4dab78 }
 .utilities { margin-left: auto; gap: 9px }
 .utilities::after { content: ""; height: 17px; border-right: 1px solid #393939; margin-left: 3px }
 kbd { font: 12px "Segoe UI", sans-serif; padding: 0 5px 1px; border: 1px solid #424242; border-radius: 4px }
 .match { min-height: 36px; width: 100%; justify-content: flex-start; gap: 10px; color: #cdcbc8 }
-.match span, .past strong, .past span, .use strong, .answer .line span {
+.match span, .past strong, .past span, .use strong {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 main { flex: 1; overflow-y: auto }
@@ -92,7 +95,7 @@ h2 { font-size: 16px; font-weight: 600 }
 .templates { grid-area: templates }
 .recent { grid-area: recent }
 .overview { grid-area: overview }
-.dashboard section > .line, .answer > .line { margin-bottom: 12px; min-height: 29px }
+.dashboard section > .line { margin-bottom: 12px; min-height: 29px }
 .dashboard .line button { font-size: 13px; gap: 4px }
 .draft, .ongoing, .current-model, .metrics, .runs, .empty {
   background: #1f1f1f; border: 1px solid #353534; border-radius: 10px;
@@ -129,7 +132,74 @@ h2 { font-size: 16px; font-weight: 600 }
 .scope { margin-top: 12px; font-size: 12px }
 .overview > h2 { margin: 32px 0 16px }
 .current-model svg:first-child { color: #95bddd }
-.answer { margin-top: 34px }
+.capabilities { margin: -10px 0 18px; color: var(--muted); font-size: 14px }
+.desk.has-result { padding: 26px max(4%, (100% - 1120px) / 2) 48px }
+.new-task { padding: 0 12px; min-height: 32px; color: var(--text); background: #242424; border: 1px solid #393939; border-radius: 7px }
+.has-result .composer { margin-top: 18px }
+.has-result h1 {
+  margin: 22px 0 13px; font-size: 24px; line-height: 1.45; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.result-meta, .result-meta > *, .answer-bar, .answer-bar h2 { display: flex; align-items: center }
+.result-meta { gap: 10px 20px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-bottom: 24px }
+.result-meta > * { gap: 6px; min-width: 0 }
+.result-meta bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.result-meta > :first-child { padding: 3px 8px; border-radius: 6px; font-weight: 500 }
+.completed { background: #1e342b; color: #81d4af }
+.incomplete { background: #3d3020; color: #efbd82 }
+.answer { --gutter: clamp(16px, 2.4vw, 30px); background: #1f1f20; border: 1px solid #38383a; border-radius: 14px }
+.answer-bar {
+  position: sticky; top: 0; z-index: 1;
+  padding: 0 var(--gutter); gap: 6px; min-height: 58px; border-bottom: 1px solid #373739;
+  background: #232324; border-radius: 14px 14px 0 0;
+}
+.answer-bar h2, .answer-bar button[aria-pressed]:not(.icon) { gap: 7px; font-size: 14px; font-weight: 500 }
+.answer-bar h2 svg, .answer-bar [aria-pressed=true] svg { color: #83bffd }
+.answer-bar button[aria-pressed]:not(.icon) { position: relative; padding: 0 3px; margin-right: 16px; height: 36px }
+.answer-bar [aria-pressed=true] { color: #f4f4f5 }
+.answer-bar button[aria-pressed=true]:not(.icon)::after {
+  content: ""; position: absolute; inset: auto 0 -12px; height: 2px; background: #6eadf6; border-radius: 2px;
+}
+.answer-bar .icon[aria-pressed=true] { background: #2a3a50 }
+.step-count { font-size: 12px; line-height: 18px; min-width: 18px; padding: 0 4px; background: #ffffff12; border-radius: 5px }
+.answer-bar .primary { margin-left: 6px; font-size: 13px; min-height: 32px; padding: 0 12px; background: #2877ca }
+.saved-report { margin: 14px var(--gutter) 0; font-size: 13px; overflow-wrap: anywhere }
+.execution { list-style: none; padding: 0; margin: 20px 0; overflow-wrap: anywhere; font-size: 14px }
+.answer .execution { margin: 0; padding: var(--gutter) }
+.execution li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; position: relative }
+.execution li + li { margin-top: 24px }
+.execution li:not(:last-child)::after { content: ""; position: absolute; inset: 40px auto -18px 16px; border-left: 1px solid #414142 }
+.step-icon { height: 34px; display: grid; place-items: center; color: #92c3fb; background: #223345; border-radius: 10px }
+.execution h3 { margin: 4px 0 7px; font-size: 15px; font-weight: 600 }
+.execution h3 span { margin-left: 9px; font-size: 13px; font-weight: 400; color: #eac185 }
+.execution p { color: #c7c6c4; line-height: 1.7; margin-bottom: 10px }
+.source { color: #a1b8ce; font-size: 13px; margin-top: 5px }
+@media (prefers-reduced-motion: no-preference) {
+  .answer { animation: reveal .19s ease-out }
+  @keyframes reveal { from { transform: translateY(5px); opacity: 0 } }
+}
+dialog:has(.send-check) { max-height: calc(100vh - 28px) }
+.send-check { font-size: 14px; overflow-wrap: anywhere }
+.send-check dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin: 17px 0 }
+.send-check dt, .send-check span { color: var(--muted) }
+.send-check dd { margin: 0; max-height: 72px; overflow: auto }
+.send-check details { background: #2e2e2e; border-radius: 7px }
+.send-check summary, .send-check p { display: flex; align-items: center; gap: 7px }
+.send-check summary { padding: 10px 12px; cursor: pointer; border-radius: inherit }
+.send-check summary:hover { background: #353535 }
+.send-check summary span { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums }
+.send-check details[open] summary svg { transform: rotate(90deg) }
+.send-check p { color: var(--muted); margin: 12px 0 22px; font-size: 13px }
+.send-check p svg { width: 15px; height: 15px }
+.preview-data { overflow-wrap: anywhere; font-size: 14px; line-height: 1.7 }
+.send-check .preview-data {
+  padding: 12px 16px; max-height: clamp(90px, 100vh - 430px, 300px); overflow: auto;
+  background: var(--paper); border-radius: 7px;
+}
+.raw-toggle { color: #8cbef1; margin: 6px 0 -6px auto; font-size: 13px }
+.send-check .raw-toggle { margin: 0 8px 6px auto }
+.capture-text { white-space: pre-wrap }
+.panel .decisions .primary { margin-top: 0 }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
 @media (min-width: 671px) {
   .cards:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -155,10 +225,49 @@ h2 { font-size: 16px; font-weight: 600 }
   font-size: 13px; line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
 }
-.answer .line { gap: 10px; color: var(--muted); font-size: 13px }
-article { white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--line); padding: 16px 0 4px; line-height: 1.8 }
+article { padding: var(--gutter); line-height: 1.85; overflow-wrap: anywhere }
+.answer-raw { white-space: pre-wrap; font: 14px/1.8 Consolas, "Microsoft YaHei UI", monospace; color: #cecfd1 }
+.report-body > :last-child { margin-bottom: 0 }
+.report-body { color: #dbdad7 }
+.report-body :is(h3, strong) { color: var(--text); font-weight: 600 }
+.report-body h3 { margin: 28px 0 11px; font-size: 17px; line-height: 1.5 }
+.report-body > h3:first-child { font-size: 20px; letter-spacing: -.3px }
+.report-body > h3:not(:first-child)::before { content: ""; display: inline-block; margin-right: 9px; width: 3px; height: 15px; vertical-align: -1px; border-radius: 2px; background: #77ade4 }
+.report-body :is(p, ul, ol, pre, blockquote) { margin: 0 0 12px }
+.report-body p { white-space: pre-line }
+.report-body :is(ul, ol) { padding-left: 1.5em }
+.report-body li::marker { color: #91b6d5 }
+.report-body li + li { margin-top: 7px }
+.report-body li p { margin-bottom: 0 }
+.report-body > :first-child { margin-top: 0 }
+.report-body blockquote { padding-left: 14px; border-left: 3px solid #546579; color: #c4c3bf }
+.report-body hr { border: 0; border-top: 1px solid #383838; margin-block: 20px }
+.report-body code { color: #dfb892; background: #292929; padding: 2px 4px; border-radius: 4px; font: 14px/1.6 Consolas, monospace }
+.report-body pre { padding: 14px; overflow: auto; background: #222; border-radius: 6px }
+.report-body pre code { padding: 0; color: var(--text); background: none }
+.report-grid { overflow: auto; border: 1px solid #3a3a3c; border-radius: 9px; margin: 18px 0; background: #222223 }
+.report-body td[data-label="状态"] .field-tag::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin: 0 6px 2px 0 }
+.report-grid table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; line-height: 1.6 }
+.report-grid :is(th, td) { padding: 12px; vertical-align: top; min-width: 4em; max-width: 35em }
+.report-grid th { padding-block: 10px; background: #2b2b2d; color: #bfbdb9; font-weight: 500; white-space: nowrap; font-size: 13px }
+.report-grid tr + tr, .report-grid thead + tbody { border-top: 1px solid #363636 }
+.report-grid tbody tr:hover { background: #262626 }
+.report-grid td:is([data-label="标题"], [data-label="工作项"]) { min-width: 230px; width: 38%; color: var(--text) }
+.report-grid td[data-label="#"] { min-width: 0; color: #a7a7aa; white-space: nowrap; font-variant-numeric: tabular-nums }
+.report-grid td[data-label$="时间"], .report-grid td[data-label$="日期"] { min-width: 106px; font-variant-numeric: tabular-nums; color: #bcbab7 }
+.preview-data td { min-width: 70px; padding: 9px 12px }
+.preview-data [data-label="#"] { white-space: nowrap }
+.field-tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 13px; color: #d2d0cb; background: #383837; white-space: nowrap }
+.field-tag:is([data-value="高"], [data-value="紧急"], [data-value="P0" i], [data-value="P1" i]) { color: #ffaca4; background: #502f2e }
+.field-tag:is([data-value="中"], [data-value="P2" i], [data-value="新"], [data-value="待处理"]) { color: #edc78d; background: #493a25 }
+.field-tag:is([data-value="处理中"], [data-value="接受/处理"], [data-value="实现中"], [data-value^="STORY" i], [data-value="需求"]) { color: #9bcbf9; background: #233e56 }
+.field-tag:is([data-value="已完成"], [data-value="已解决"], [data-value="已关闭"], [data-value="低"]) { color: #8ed5b2; background: #213e31 }
+.field-tag:is([data-value="BUG" i], [data-value="缺陷"]) { color: #d4b4ef; background: #3e304e }
 .pending, p.bad { margin: 16px 0 }
-.pending { color: var(--muted) }
+.pending, .desk p.bad { border-radius: 9px; padding: 14px 16px; font-size: 14px }
+.pending { background: #1e2936; color: #a7cefa; border: 1px solid #2c4158; gap: 10px }
+.pending > :last-child { white-space: nowrap; color: #98afc9; font-variant-numeric: tabular-nums }
+.desk p.bad { background: #322121; border: 1px solid #533434; overflow-wrap: anywhere }
 .spin { animation: rotate 1s linear infinite }
 @keyframes rotate { to { transform: rotate(360deg) } }
 .settings { padding: clamp(36px, 8vh, 115px) max(6%, (100% - 650px) / 2) 46px }
@@ -198,6 +307,21 @@ dialog::backdrop { background: #0008 }
 .panel textarea { min-height: 110px; resize: vertical }
 .panel > input { margin: 14px 0 9px }
 .hint { font-size: 14px; color: var(--muted); margin: 14px 0 }
+.browser-link { margin-top: 12px; font-size: 14px; line-height: 1.65 }
+.browser-link p { margin: 16px 0 0 }
+.browser-link .line { padding: 12px 0; border-bottom: 1px solid #393939 }
+.browser-link strong { display: flex; align-items: center; gap: 8px; font-weight: 500 }
+.browser-link details { margin-top: 14px; color: var(--muted) }
+.browser-link summary { cursor: pointer }
+.browser-link details button { margin-top: 8px; padding: 4px 12px; border: 1px solid #464646; color: var(--text) }
+.pair-request { text-align: center }
+.pair-request output { display: block; font-size: 30px; letter-spacing: 6px; font-variant-numeric: tabular-nums; margin: 8px auto }
+.panel .pair-request button { margin: 8px auto }
+.browser-link .hint { padding-top: 12px; border-top: 1px solid #393939; font-size: 13px }
+.browser-link + .decisions { margin-top: 16px }
+.tab-choice { flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 10px; text-align: left; white-space: normal; overflow-wrap: anywhere }
+.tab-choice strong { color: var(--text) }
+.tab-choice span { font-size: 13px }
 .panel .row { border-top: 1px solid #353535 }
 .past { gap: 2px; padding: 12px 6px }
 .past strong, .past span { width: 100% }
@@ -218,7 +342,8 @@ dialog::backdrop { background: #0008 }
 @media (max-width: 870px) {
   header { padding-left: 18px; padding-right: 152px }
   .utilities span, kbd { display: none }
-  nav { margin-left: 22px }
+  nav { margin-left: 14px; gap: 2px }
+  nav button { padding: 0 8px }
   .use { padding: 14px 12px }
   .cards .icon { top: 11px }
 }
@@ -233,10 +358,26 @@ dialog::backdrop { background: #0008 }
   .cards { grid-template-columns: minmax(0, 1fr); gap: 8px }
   .use { gap: 5px; padding: 12px 14px }
   .cards .icon { top: 9px }
-  .answer .line span { display: none }
+  .desk.has-result { padding: 18px 4% 28px }
+  .has-result h1 { font-size: 19px; margin-top: 14px; -webkit-line-clamp: 3 }
+  .result-meta { gap: 8px 12px; margin-bottom: 18px; font-size: 12px }
+  .answer-bar { padding: 0 12px; min-height: 52px; gap: 3px }
+  .answer-bar button[aria-pressed]:not(.icon) { font-size: 13px; gap: 4px; margin-right: 6px }
+  .answer-bar button[aria-pressed=true]:not(.icon)::after { bottom: -9px }
+  .answer-bar .primary { gap: 4px; padding-inline: 8px; margin-left: 1px }
+  .step-count, .copy-result span { display: none }
+  .report-body { font-size: 14px }
+  .report-body .report-grid { border: none; background: none }
+  .report-body :is(table, tbody, tr) { display: block }
+  .report-body thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
+  .report-body tbody tr { background: #212121; border: 1px solid #383838; border-radius: 8px; padding: 10px 14px }
+  .report-body tr + tr { margin-top: 10px }
+  .report-body .report-grid td[data-label] { display: grid; grid-template-columns: 25% 1fr; gap: 12px; justify-items: start; padding: 4px 0; width: auto; max-width: none; min-width: 0 }
+  .report-body td::before { content: attr(data-label); color: var(--muted); font-size: 13px }
+  .field-tag { white-space: normal }
   .composer { padding: 16px }
   .desk, .settings { padding-top: 54px }
-  .desk h1 { font-size: 26px }
+  .desk:not(.has-result) h1 { font-size: 26px }
   .settings h1 { font-size: 26px }
   .intro { margin-bottom: 18px }
   fieldset { display: block; padding-top: 18px }
@@ -248,5 +389,4 @@ dialog::backdrop { background: #0008 }
 @media (max-height: 680px) {
   .desk, .settings { padding-top: 38px }
   .composer textarea { min-height: 76px }
-  .answer { margin-top: 22px }
 }

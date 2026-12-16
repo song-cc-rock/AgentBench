@@ -3,6 +3,7 @@ import { Activity, Box, ChevronRight } from 'lucide-react'
 
 export type RecordItem = {
   date: number, prompt: string, answer: string, model: string, displayName?: string, durationMs?: number
+  steps?: AgentStep[], partial?: boolean, local?: boolean
 }
 
 export function duration(ms?: number) {

@@ -1,8 +1,10 @@
-const { app, BrowserWindow, ipcMain, safeStorage, session } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, session } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
-const { ask } = require('./model.cjs')
+const { runTask } = require('./agent.cjs')
+const { startBrowser, browserSettings } = require('./browser.cjs')
+const { writeReport } = require('./report.cjs')
 const { readConnections, summary, findModel, selectModel, removeModel, saveModel } = require('./connections.cjs')
 
 const entry = path.join(__dirname, '../dist/index.html')
@@ -37,19 +39,23 @@ function installHandlers() {
 
   function handle(channel, action) {
     ipcMain.handle(channel, async (event, value) => {
-      if (!trusted(event) || active) return { error: '当前请求尚未结束。' }
-      active = new AbortController()
+      // 任务等待授权时允许操作配对面板，保留原任务的取消信号。
+      const pairing = channel === 'browser'
+      if (!trusted(event) || (active && !pairing)) return { error: '当前请求尚未结束。' }
+      const current = new AbortController()
+      if (!pairing) active = current
       try {
-        return { data: await action(value, active.signal) }
+        return { data: await action(value, current.signal, event.sender) }
       } catch (error) {
-        return { error: active.signal.aborted ? '已取消。' : error.message }
+        return { error: current.signal.aborted ? '已取消。' : error.message }
       } finally {
-        active = null
+        if (!pairing) active = null
       }
     })
   }
 
   handle('settings', () => summary(read()))
+  handle('browser', browserSettings)
   handle('connect', async (input, signal) => {
     if (!safeStorage.isEncryptionAvailable()) throw new Error('系统加密服务不可用，无法保存配置。')
     const state = read()
@@ -75,20 +81,29 @@ function installHandlers() {
     removeModel(state, id)
     return write(state)
   })
-  handle('ask', async ({ prompt, target }, signal) => {
+  handle('ask', async ({ prompt, target }, signal, sender) => {
     // 以发送时界面选中的模型为准，避免其他窗口切换配置导致请求发错地址。
     const config = findModel(read(), target.id)
     if (target.baseUrl !== config.baseUrl || target.model !== config.model) {
       throw new Error('模型配置已更改，请重新选择。')
     }
-    const answer = await ask(config, prompt, signal)
+    return runTask(sender, config, prompt, signal)
+  })
+  handle('saveReport', async (entry, signal, sender) => {
+    const choice = await dialog.showSaveDialog(BrowserWindow.fromWebContents(sender), {
+      title: '保存报告', defaultPath: 'AgentBench-' + entry.date + '.md',
+      filters: [{ name: 'Markdown 报告', extensions: ['md'] }]
+    })
+    if (choice.canceled) return null
     signal.throwIfAborted()
-    return answer
+    await writeReport(choice.filePath, entry)
+    return choice.filePath
   })
   ipcMain.on('cancel', event => { if (trusted(event)) active?.abort() })
 }
 
 app.whenReady().then(() => {
+  startBrowser()
   installHandlers()
   session.defaultSession.setPermissionRequestHandler((_, __, allow) => allow(false))
   const win = new BrowserWindow({

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardList,
-  Copy, FileText, History, LoaderCircle, PenLine, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X
+  Copy, FileText, Globe, History, LoaderCircle, PenLine, Play, Plus, Search, Shield, SlidersHorizontal, Square, Trash2, X
 } from 'lucide-react'
 import { ModelSettings } from './ModelSettings'
+import { Capture } from './ReportBody'
+import { Execution, TaskResult } from './TaskResult'
 import { TaskOverview, Elapsed, duration, type RecordItem } from './TaskOverview'
 import logo from './logo.svg'
 import './style.css'
@@ -33,6 +35,65 @@ function Dialog({ title, close, children }: { title: string, close: () => void, 
   </dialog>
 }
 
+function BrowserLink({ close, resume, missingTab, state, update }: {
+  close: () => void, resume?: () => void, missingTab?: boolean,
+  state: BrowserStatus, update: (value: BrowserStatus) => void
+}) {
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  const { connected, tapd, legacy, pending } = state
+  async function browser(action: BrowserAction) {
+    const reply = await window.bench.browser(action)
+    if (reply.error !== undefined) return setError(reply.error)
+    update(reply.data)
+    if (action !== 'setup') setError('')
+    if (action === 'copy') setCopied(true)
+  }
+  useEffect(() => {
+    browser('setup')
+    const timer = setInterval(() => browser('setup'), 1250)
+    return () => { clearInterval(timer); window.bench.browser('close') }
+  }, [])
+  return <Dialog title={resume ? '连接浏览器' : '浏览器配置'} close={close}>
+    <div className="browser-link">
+      <div className="line"><strong><Globe />浏览器助手</strong>
+        <span role="status" className={connected ? 'status ready' : 'status'}>{connected ? '已连接' : '未连接'}</span>
+      </div>
+      <div className="line"><strong>TAPD · 我的工作</strong>
+        <span className={tapd ? 'status ready' : 'status'}>{tapd ? '已授权' : legacy ? '需更新扩展' : connected ? '未授权' : '等待连接'}</span>
+      </div>
+      {pending ? <div className="pair-request">
+        <p>请核对扩展中显示的数字，一致时在 25 秒内确认。</p>
+        <output>{pending.code}</output>
+        <button className="primary" onClick={() => browser({ approve: pending.id })}>确认连接</button>
+      </div> : tapd ? <>
+        <p>保持浏览器运行并登录 TAPD 即可。任务会在后台打开「我的工作」，读完自动关闭临时标签页。</p>
+        {missingTab && <p>若指定了其他页面，请在已授权的浏览器中打开对应列表。</p>}
+      </> : legacy ? <p>请到浏览器的扩展管理页，重新加载「AgentBench 浏览器助手」。原有配对和授权会保留。</p>
+        : connected ? <p>请打开浏览器工具栏中的「AgentBench 浏览器助手」，点击「授权 TAPD」。无需先打开网页。</p>
+        : <>
+          <p>在 Chrome 或 Edge 中打开「AgentBench 浏览器助手」，点击「连接并授权 TAPD」。</p>
+          <details>
+            <summary>首次安装扩展</summary>
+            <p>打开 chrome://extensions 或 edge://extensions，开启开发者模式。选择「加载已解压的扩展」，选中下方目录。</p>
+            <button onClick={() => browser('folder')}>打开扩展目录</button>
+          </details>
+        </>}
+      {!pending && <details>
+        <summary>手动配对</summary>
+        <p>将连接码粘贴到扩展的「手动配对」中。请勿分享连接码。</p>
+        <button onClick={() => browser('copy')}><Copy />{copied ? '已复制连接码' : '复制连接码'}</button>
+      </details>}
+      <p className="hint">已授权的远程网页会在脱敏后自动发送给所选模型。每次最多读取 5 页，可在扩展中撤销授权。</p>
+      {error && <p role="alert">{error}</p>}
+    </div>
+    {resume && <div className="line decisions">
+      <button onClick={close}>取消任务</button>
+      <button className="primary" disabled={!connected || !!pending} onClick={resume}>继续任务</button>
+    </div>}
+  </Dialog>
+}
+
 function App() {
   const [settings, showSettings] = useState(false)
   const [editing, showEditor] = useState(false)
@@ -48,13 +109,29 @@ function App() {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [result, setResult] = useState<RecordItem>()
-  const [copied, setCopied] = useState(false)
-  const [modal, setModal] = useState<'save' | 'history' | 'search' | null>(null)
+  const [progress, setProgress] = useState<AgentProgress>()
+  const [request, setRequest] = useState<AgentRequest>()
+  const [link, setLink] = useState<BrowserStatus>({ connected: false, tapd: false, legacy: false })
+  const [report, setReport] = useState('')
+  const [revision, setRevision] = useState<string>()
+  const input = revision ?? text
+  const [modal, setModal] = useState<'save' | 'history' | 'search' | 'browser' | null>(null)
   const [query, setQuery] = useState('')
   const [tasks, setTasks] = useState<Template[]>(() => JSON.parse(localStorage.getItem('tasks') ?? '[]'))
   const [history, setHistory] = useState<RecordItem[]>(() => JSON.parse(localStorage.getItem('history') ?? '[]'))
   const prompt = useRef<HTMLTextAreaElement>(null)
   const shortcuts = [...tasks.map(task => ({ ...task, icon: Bookmark })), ...templates]
+
+  useEffect(() => {
+    if (modal === 'browser' || request?.kind === 'browser') return
+    const check = async () => {
+      const reply = await window.bench.browser('status')
+      if (reply.data) setLink(reply.data)
+    }
+    check()
+    const timer = setInterval(check, 5000)
+    return () => clearInterval(timer)
+  }, [modal, request?.kind])
 
   useEffect(() => {
     const next = new Date(today).setHours(24, 0, 0, 0)
@@ -69,11 +146,33 @@ function App() {
   }
 
   useEffect(() => {
+    const offProgress = window.bench.progress(setProgress)
+    const offRequest = window.bench.request(setRequest)
     window.bench.settings().then(reply => {
       if (reply.data) setProfiles(reply.data)
       setReadError(reply.error ?? '')
     })
+    return () => { offProgress(); offRequest() }
   }, [])
+
+  function decide(value: string | boolean | null) {
+    if (request) window.bench.decide(request.id, value)
+    setRequest(undefined)
+  }
+
+  async function saveReport() {
+    if (!result || busy) return
+    setSaving(true)
+    setReport('')
+    setError('')
+    try {
+      const reply = await window.bench.saveReport(result)
+      if (reply.error !== undefined) return setError(reply.error)
+      if (reply.data) setReport(reply.data)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -97,11 +196,13 @@ function App() {
   }
 
   function openTask(value: string, entry?: RecordItem) {
+    setProgress(undefined)
+    setReport('')
     showEditor(true)
     setText(value)
     setError('')
     setResult(entry)
-    setCopied(false)
+    setRevision(undefined)
     setModal(null)
     showSettings(false)
     if (!entry) requestAnimationFrame(() => prompt.current?.focus())
@@ -128,21 +229,26 @@ function App() {
   async function run() {
     if (busy || switching) return
     if (!model) return showSettings(true)
-    if (!text.trim()) return prompt.current?.focus()
+    if (!input.trim()) return prompt.current?.focus()
+    setText(input)
+    setRevision(undefined)
     setError('')
+    setReport('')
+    setProgress(undefined)
     setResult(undefined)
     const start = Date.now()
     setStarted(start)
-    setCopied(false)
     try {
-      const reply = await window.bench.ask(text, model)
+      const reply = await window.bench.ask(input, model)
       if (reply.error !== undefined) return setError(reply.error)
       const date = Date.now()
-      const entry = { date, durationMs: date - start, prompt: text, answer: reply.data, model: model.model, displayName: model.displayName }
+      const entry = { ...reply.data, date, durationMs: date - start, model: model.model, displayName: model.displayName }
       setResult(entry)
+      if (entry.partial) return
       const list = [entry, ...history].slice(0, 30)
       if (save('history', list)) setHistory(list)
     } finally {
+      setRequest(undefined)
       setStarted(undefined)
     }
   }
@@ -158,6 +264,9 @@ function App() {
         <button aria-current={!settings ? 'page' : undefined} disabled={saving}
           onClick={() => settings ? showSettings(false) : showEditor(false)}>工作台</button>
         <button aria-current={settings ? 'page' : undefined} disabled={busy || switching} onClick={() => showSettings(true)}>模型配置</button>
+        <button className="browser-nav" data-ready={link.tapd ? 'yes' : link.connected ? 'connected' : 'no'}
+          title={link.tapd ? 'TAPD 已授权' : link.connected ? '浏览器已连接，TAPD 待配置' : '浏览器未连接'}
+          disabled={busy || switching} onClick={() => setModal('browser')}>浏览器配置</button>
       </nav>
       <div className="utilities">
         <button disabled={busy} aria-label="搜索工作区" title="搜索工作区 · Ctrl K" onClick={search}>
@@ -171,13 +280,30 @@ function App() {
 
     {settings ? <ModelSettings profiles={profiles} readError={readError} busy={saving} setBusy={setSaving}
       update={update} back={() => showSettings(false)} /> :
-      editing ? <main className="desk" key="editor">
-        <button className="back" onClick={() => showEditor(false)}><ArrowLeft />返回工作台</button>
-        <h1>{result ? '任务详情' : busy ? '执行任务' : '新建任务'}</h1>
-        <section className="composer">
-          <textarea aria-label="任务内容" ref={prompt} value={text} readOnly={busy}
-            placeholder="描述任务要求，粘贴需要处理的文字…"
-            onChange={e => { setText(e.target.value); setError(''); setResult(undefined) }}
+      editing ? <main className={result ? 'desk has-result' : 'desk'} key={result?.date ?? 'editor'}>
+        <div className="line">
+          <button className="back" disabled={saving} onClick={() => showEditor(false)}><ArrowLeft />返回工作台</button>
+          {result && <>
+            <div className="spacer" />
+            {revision !== undefined ? <button onClick={() => setRevision(undefined)}><X />取消编辑</button> :
+              <button disabled={saving} onClick={() => {
+                setRevision(text)
+                requestAnimationFrame(() => prompt.current?.focus())
+              }}><PenLine />编辑任务</button>}
+            <button className="new-task" disabled={saving} onClick={() => openTask('')}><Plus />新任务</button>
+          </>}
+        </div>
+        {!result && <h1>{busy ? '执行任务' : '新建任务'}</h1>}
+        {!result && <p className="capabilities">{link.tapd ? 'TAPD 可在后台读取。' : '可在「浏览器配置」连接 TAPD。'}已授权的远程网页脱敏后自动发给所选模型，本机内容和日志需确认。</p>}
+        <section className="composer" hidden={!!result && revision === undefined}>
+          <textarea aria-label="任务内容" ref={prompt} value={input} readOnly={busy}
+            placeholder="例如，整理 Codex 日志，对照指定网页分析报错原因…"
+            onChange={e => {
+              if (result) setRevision(e.target.value)
+              else setText(e.target.value)
+              setError('')
+              setProgress(undefined)
+            }}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -214,21 +340,18 @@ function App() {
               </div>
             </> : <span className="status">未连接模型</span>}
             <div className="spacer" />
-            {busy ? <button className="primary" onClick={window.bench.cancel}><Square size={13} />停止</button>
+            {started !== undefined ? <button className="primary" onClick={window.bench.cancel}><Square size={13} />停止</button>
               : !model ? <button className="primary" onClick={() => showSettings(true)}>配置模型 <ArrowRight /></button>
-              : <button className="primary" title="运行任务 · Enter" disabled={switching || !text.trim()} onClick={run}><Play size={15} />运行任务</button>}
+              : <button className="primary" title="运行任务 · Enter" disabled={saving || switching || !input.trim()} onClick={run}><Play size={15} />运行任务</button>}
           </div>
         </section>
         {error && <p className="bad" role="alert">{error}</p>}
-        {started !== undefined && <p className="pending" role="status"><LoaderCircle className="spin" />运行中 · <Elapsed start={started} /></p>}
-        {result && <section className="answer">
-            <div className="line"><h2>结果</h2><span title={result.model}>{result.displayName || result.model}</span><div className="spacer" />
-              <button aria-label="复制结果" onClick={async () => { await navigator.clipboard.writeText(result.answer); setCopied(true) }}>
-                {copied ? <Check /> : <Copy />}{copied ? '已复制' : '复制'}</button>
-              <button onClick={() => openTask('')}><Plus />新任务</button>
-            </div>
-            <article>{result.answer}</article>
-          </section>}
+        {started !== undefined && <div className="pending">
+          <LoaderCircle className="spin" /><span role="status">{progress?.label ?? '运行中'}</span>
+          <div className="spacer" /><Elapsed start={started} />
+        </div>}
+        {result ? <TaskResult item={result} saving={saving} report={report} save={saveReport} />
+          : !!progress?.steps.length && <Execution steps={progress.steps} />}
       </main> :
       <main className="home" key="home">
         <div className="line home-title">
@@ -238,9 +361,10 @@ function App() {
           <button className="primary" disabled={busy} onClick={() => openTask('')}><Plus />新建任务</button>
         </div>
         {error && <p className="bad" role="alert">{error}</p>}
-        {text.trim() && !result && <button className={busy ? 'ongoing' : 'draft'} onClick={() => showEditor(true)}>
-          {started !== undefined ? <><LoaderCircle className="spin" />运行中 · <Elapsed start={started} /></> : <><PenLine />草稿</>}
-          <span className="preview">{text}</span>{busy ? '查看任务' : '继续编辑'}<ChevronRight />
+        {text.trim() && (!result || result.partial) && <button className={busy ? 'ongoing' : 'draft'} onClick={() => showEditor(true)}>
+          {started !== undefined ? <><LoaderCircle className="spin" />运行中 · <Elapsed start={started} /></> :
+            result ? <><FileText />部分结果</> : <><PenLine />草稿</>}
+          <span className="preview">{text}</span>{busy || result ? '查看任务' : '继续编辑'}<ChevronRight />
         </button>}
         <div className="dashboard">
           <section className="templates">
@@ -282,6 +406,43 @@ function App() {
           <TaskOverview history={history} today={today} running={busy} model={model} configure={() => showSettings(true)} />
         </div>
       </main>}
+
+    {modal === 'browser' && <BrowserLink state={link} update={setLink} close={() => setModal(null)} />}
+    {request?.kind === 'browser' ? <BrowserLink key={request.id} state={link} update={setLink} missingTab={request.missingTab}
+      close={() => decide(null)} resume={() => decide(true)} /> :
+    request && <Dialog key={request.id} title={request.kind === 'preview' ? request.title : request.kind === 'tabs' ? '选择标签页' : '读取网页'} close={() => decide(null)}>
+      {request.kind === 'tabs' ? <>
+        <p className="hint">{request.background ? '选择一个浏览器后台读取。' : '工作台会在所选标签页中翻页。'}远程网页脱敏后会自动发给所选模型。</p>
+        {request.tabs.map(tab => <button key={tab.id} className="tab-choice" onClick={() => decide(tab.id)}>
+          <strong>{tab.title}</strong><span>{tab.position} · {tab.url}</span>
+        </button>)}
+        {request.allowPublic && <button className="hint" onClick={() => decide('')}>手动输入公开网址</button>}
+      </> : request.kind === 'url' ? <form onSubmit={e => {
+        e.preventDefault()
+        decide(String(new FormData(e.currentTarget).get('url')).trim())
+      }}>
+        <p className="hint">此处仅支持无需登录的公开单页。</p>
+        <label htmlFor="page-url">网页地址</label>
+        <input id="page-url" type="url" name="url" defaultValue={request.url} required placeholder="https://" />
+        <button className="primary">允许读取</button>
+      </form> : <div className="send-check">
+        <dl>
+          <dt>来源</dt>
+          <dd>{request.sources.map(source => <div key={source}>{source}</div>)}</dd>
+          <dt>模型</dt>
+          <dd>{request.model} <span>· {request.service}</span></dd>
+        </dl>
+        <details>
+          <summary><ChevronRight />查看发送内容<span>{request.content.length.toLocaleString()} 字符</span></summary>
+          <Capture text={request.content} />
+        </details>
+        <p><Shield />已自动脱敏，仍可能包含敏感信息。</p>
+        <div className="line decisions">
+          <button onClick={() => decide(false)}>仅本地查看</button>
+          <button className="primary" onClick={() => decide(true)}>发送给模型</button>
+        </div>
+      </div>}
+    </Dialog>}
 
     {modal === 'search' && <Dialog title="搜索工作区" close={() => setModal(null)}>
       <input aria-label="搜索" placeholder="搜索常用任务和历史记录" value={query} onChange={e => setQuery(e.target.value)} />
