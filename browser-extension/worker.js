@@ -74,7 +74,7 @@ async function enroll(added, reply) {
     if (!pairing.code) return reply({ error: '请先在 AgentBench 打开「浏览器配置」，再点击连接。' })
     if (!/^[a-f0-9]{32}$/.test(pairKey) || (await chrome.storage.local.get('pairKey')).pairKey) return
     const allowed = await chrome.permissions.contains(permission)
-    await chrome.storage.local.set({ pairKey, sites: allowed ? [site.origin] : [] })
+    await chrome.storage.local.set({ pairKey, sites: allowed ? [site.origin] : [], allSites: false })
   } catch {
     if (!pairing.code) reply({ error: '连接失败，请重新尝试。' })
   } finally {
@@ -158,7 +158,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 })
 chrome.permissions.onRemoved.addListener(async () => {
   for (const task of tasks.values()) task.abort()
-  const { sites = [] } = await chrome.storage.local.get('sites')
+  const { sites = [], allSites } = await chrome.storage.local.get(['sites', 'allSites'])
+  if (allSites && !await chrome.permissions.contains({ origins: webOrigins })) {
+    await chrome.storage.local.set({ allSites: false })
+  }
   const remaining = []
   for (const site of sites) {
     const url = new URL(site)
@@ -169,8 +172,8 @@ chrome.permissions.onRemoved.addListener(async () => {
 })
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
-  if (changes.sites || changes.pairKey) for (const task of tasks.values()) task.abort()
-  if (changes.sites) reportAccess()
+  if (changes.sites || changes.allSites || changes.pairKey) for (const task of tasks.values()) task.abort()
+  if (changes.sites || changes.allSites) reportAccess()
   if (changes.pairKey) {
     if (socket) socket.close()
     else connect()

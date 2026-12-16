@@ -59,17 +59,15 @@ function BrowserLink({ close, resume, missingTab, state, update }: {
       <div className="line"><strong><Globe />浏览器助手</strong>
         <span role="status" className={connected ? 'status ready' : 'status'}>{connected ? '已连接' : '未连接'}</span>
       </div>
-      <div className="line"><strong>TAPD · 我的工作</strong>
-        <span className={tapd ? 'status ready' : 'status'}>{tapd ? '已授权' : legacy ? '需更新扩展' : connected ? '未授权' : '等待连接'}</span>
-      </div>
+      {!tapd && <div className="line"><strong>TAPD · 我的工作</strong>
+        <span className="status">{legacy ? '需更新扩展' : connected ? '未授权' : '等待连接'}</span>
+      </div>}
       {pending ? <div className="pair-request">
         <p>请核对扩展中显示的数字，一致时在 25 秒内确认。</p>
         <output>{pending.code}</output>
         <button className="primary" onClick={() => browser({ approve: pending.id })}>确认连接</button>
-      </div> : tapd ? <>
-        <p>保持浏览器运行并登录 TAPD 即可。任务会在后台打开「我的工作」，读完自动关闭临时标签页。</p>
-        {missingTab && <p>若指定了其他页面，请在已授权的浏览器中打开对应列表。</p>}
-      </> : legacy ? <p>请到浏览器的扩展管理页，重新加载「AgentBench 浏览器助手」。原有配对和授权会保留。</p>
+      </div> : tapd ? missingTab && <p>若指定了其他页面，请在已授权的浏览器中打开对应列表。</p>
+        : legacy ? <p>请到浏览器的扩展管理页，重新加载「AgentBench 浏览器助手」。原有配对和授权会保留。</p>
         : connected ? <p>请打开浏览器工具栏中的「AgentBench 浏览器助手」，点击「授权 TAPD」。无需先打开网页。</p>
         : <>
           <p>在 Chrome 或 Edge 中打开「AgentBench 浏览器助手」，点击「连接并授权 TAPD」。</p>
@@ -79,7 +77,7 @@ function BrowserLink({ close, resume, missingTab, state, update }: {
             <button onClick={() => browser('folder')}>打开扩展目录</button>
           </details>
         </>}
-      {!pending && <details>
+      {!pending && !connected && <details>
         <summary>手动配对</summary>
         <p>将连接码粘贴到扩展的「手动配对」中。请勿分享连接码。</p>
         <button onClick={() => browser('copy')}><Copy />{copied ? '已复制连接码' : '复制连接码'}</button>

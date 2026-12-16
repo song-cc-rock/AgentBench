@@ -47,7 +47,7 @@ test('没有连接时 TAPD 任务等待配对，取消后不回退到公开网�
 function fixture() {
   const state = { sites: [origin], permission: true, page: 1, tab: { ...tab } }
   const chrome = {
-    storage: { local: { get: async () => ({ sites: state.sites }) } },
+    storage: { local: { get: async () => ({ sites: state.sites, allSites: state.allSites }) } },
     permissions: { contains: async () => state.permission },
     tabs: { query: async () => [state.tab], get: async () => state.tab },
     scripting: { executeScript: async ({ args }) => {
@@ -59,6 +59,42 @@ function fixture() {
   const api = vm.runInNewContext(script + '\n;({listTabs, collectTab, collectTapd})', context)
   return { state, chrome, ...api }
 }
+
+test('一个站点只需一次授权，多个标签页分别选择，撤销同时生效', async () => {
+  const { state, chrome, listTabs } = fixture()
+  chrome.tabs.query = async () => [tab, { ...tab, id: 2, url: origin + '/stories' }]
+  const pages = await listTabs()
+  assert.equal(pages.length, 2)
+  assert.notEqual(pages[0].id, pages[1].id)
+  state.sites = []
+  assert.equal((await listTabs()).length, 0)
+})
+
+test('所有网站需同时满足开关和浏览器授权，关闭保留原站点且旧选择失效', async () => {
+  const { state, chrome, listTabs, collectTab } = fixture()
+  const other = { ...tab, id: 2, url: 'https://notes.example/work' }
+  chrome.tabs.query = async () => [tab, other]
+  chrome.tabs.get = async () => other
+  assert.equal((await listTabs()).length, 1)
+  state.allSites = true
+  const pages = await listTabs()
+  assert.equal(pages.length, 2)
+  const read = () => collectTab(pages[1].id, pages[1].url)
+  state.allSites = false
+  await assert.rejects(read, /未获授权/)
+  state.allSites = true
+  chrome.permissions.contains = async ({ origins }) => !origins.includes('https://*/*')
+  await assert.rejects(read, /未获授权/)
+  assert.equal((await listTabs()).length, 1)
+})
+
+test('允许所有网站时仍排除隐私窗口、本地文件、浏览器内部页和含口令的网址', async () => {
+  const { state, chrome, listTabs } = fixture()
+  state.allSites = true
+  chrome.tabs.query = async () => [{ ...tab, incognito: true }, { ...tab, url: 'file:///D:/log.txt' },
+    { ...tab, url: 'edge://extensions/' }, { ...tab, url: 'https://user:pass@test.example' }]
+  assert.equal((await listTabs()).length, 0)
+})
 
 test('只匹配获权的具体站点，忽略隐私窗口、不同端口和子域名', async () => {
   const { state, listTabs } = fixture()

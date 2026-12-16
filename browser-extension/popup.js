@@ -1,6 +1,8 @@
 const byId = id => document.getElementById(id)
 const authorize = byId('authorize')
 const authorizeTapd = byId('authorize-tapd')
+const allSwitch = byId('all-sites')
+const allWeb = { origins: ['http://*/*', 'https://*/*'] }
 const tapd = 'https://www.tapd.cn'
 const message = byId('message')
 const pairForm = byId('pair-form')
@@ -9,6 +11,7 @@ const validKey = /^[a-f0-9]{32}$/
 const validCode = /^\d{6}$/
 let current
 let sites = []
+let allSites = false
 let paired = false
 let pairing = false
 
@@ -25,7 +28,8 @@ function pattern(origin) {
 
 function drawPairing(code) {
   const waiting = !paired && validCode.test(code)
-  const granted = paired && sites.includes(tapd)
+  const granted = paired && (allSites || sites.includes(tapd))
+  byId('tapd-setup').hidden = granted
   byId('pair-code').textContent = waiting ? code : ''
   byId('pair-check').hidden = !waiting
   byId('guide').hidden = paired || waiting
@@ -36,6 +40,9 @@ function drawPairing(code) {
 }
 
 function drawSites(code = byId('pair-code').textContent) {
+  allSwitch.checked = allSites
+  allSwitch.disabled = !paired || pairing
+  byId('site-options').hidden = !paired || allSites
   const list = byId('sites')
   list.replaceChildren()
   byId('empty').hidden = sites.length > 0
@@ -75,9 +82,10 @@ async function revoke(origin) {
 }
 
 async function grant(origin) {
-  if (!origin || pairing || (!paired && origin !== tapd) || (paired && sites.includes(origin))) return
+  if (!origin || pairing || allSites || (!paired && origin !== tapd) || (paired && sites.includes(origin))) return
   message.textContent = ''
   pairing = true
+  allSwitch.disabled = true
   authorizeTapd.disabled = true
   authorize.disabled = true
   let code = ''
@@ -112,6 +120,26 @@ async function grant(origin) {
 
 authorize.onclick = () => grant(current)
 authorizeTapd.onclick = () => grant(tapd)
+
+allSwitch.onchange = async () => {
+  const enable = allSwitch.checked
+  message.textContent = ''
+  allSwitch.disabled = true
+  try {
+    if (enable && !await chrome.permissions.request(allWeb)) {
+      message.textContent = '未授予所有网站权限，仍按站点授权。'
+      return
+    }
+    // 关闭时先收紧工作台的读取范围，原有逐站授权单独保存。
+    await chrome.storage.local.set({ allSites: enable })
+    allSites = enable
+    if (!enable) await chrome.permissions.remove(allWeb)
+  } catch {
+    message.textContent = '未能更新全部权限，请检查浏览器的扩展设置。'
+  } finally {
+    drawSites()
+  }
+}
 
 async function status() {
   const reply = await chrome.runtime.sendMessage({ type: 'status' }).catch(() => null)
@@ -152,7 +180,8 @@ pairForm.onsubmit = async event => {
         return
       }
       const origins = [...new Set(sites.map(pattern))]
-      await chrome.storage.local.set({ pairKey, sites: [] })
+      if (allSites) origins.push(...allWeb.origins)
+      await chrome.storage.local.set({ pairKey, sites: [], allSites: false })
       message.textContent = '已更换连接码，请重新授权站点。'
       if (origins.length) {
         await chrome.permissions.remove({ origins }).catch(() => {
@@ -176,14 +205,16 @@ async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   current = tab && !tab.incognito ? siteOrigin(tab.url) : undefined
   byId('current-site').textContent = current || '请在普通窗口打开 HTTP 或 HTTPS 网页'
-  const saved = await chrome.storage.local.get({ sites: [], pairKey: '' })
+  const saved = await chrome.storage.local.get({ sites: [], pairKey: '', allSites: false })
   paired = validKey.test(saved.pairKey)
+  allSites = paired && saved.allSites === true && await chrome.permissions.contains(allWeb)
   for (const site of saved.sites) {
     if (site && siteOrigin(site) === site && await chrome.permissions.contains({ origins: [pattern(site)] })) sites.push(site)
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || (!changes.sites && !changes.pairKey)) return
+    if (area !== 'local' || (!changes.sites && !changes.pairKey && !changes.allSites)) return
     if (changes.sites) sites = changes.sites.newValue || []
+    if (changes.allSites) allSites = changes.allSites.newValue === true
     if (changes.pairKey) paired = validKey.test(changes.pairKey.newValue)
     drawSites()
   })

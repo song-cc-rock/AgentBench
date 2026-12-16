@@ -2,32 +2,37 @@
 let benchTabs = new Map()
 const TAPD_WORK = 'https://www.tapd.cn/tapd_fe/my/work'
 const temporaryTabs = new Set()
+const webOrigins = ['http://*/*', 'https://*/*']
 
-async function authorizedOrigin(url, sites) {
-  if (!Array.isArray(sites) || !sites.includes(url.origin)) return false
+async function authorizedOrigin(url, { sites, allSites }) {
   const origins = [url.protocol + '//' + url.hostname + '/*']
+  if (!Array.isArray(sites) || !sites.includes(url.origin)) {
+    // 跨站读取同时要求用户打开了开关，且浏览器仍保留全部网站权限。
+    if (allSites !== true) return false
+    origins.push(...webOrigins)
+  }
   return chrome.permissions.contains({ origins }).catch(() => false)
 }
 
 async function tapdAuthorized() {
-  const { sites } = await chrome.storage.local.get('sites').catch(() => ({}))
-  return authorizedOrigin(new URL(TAPD_WORK), sites)
+  const access = await chrome.storage.local.get(['sites', 'allSites']).catch(() => ({}))
+  return authorizedOrigin(new URL(TAPD_WORK), access)
 }
 
-async function allowedTab(tab, sites) {
+async function allowedTab(tab, access) {
   if (!Number.isInteger(tab?.id) || tab.id < 0 || tab.incognito || tab.discarded || !tab.url) return
   const url = URL.parse(tab.url)
   if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.hostname.includes('*')) return
-  if (await authorizedOrigin(url, sites)) return url
+  if (await authorizedOrigin(url, access)) return url
 }
 
 async function listTabs() {
-  const { sites } = await chrome.storage.local.get('sites')
+  const access = await chrome.storage.local.get(['sites', 'allSites'])
   const options = new Map()
   const list = []
   for (const tab of await chrome.tabs.query({})) {
     if (temporaryTabs.has(tab.id)) continue
-    const url = await allowedTab(tab, sites)
+    const url = await allowedTab(tab, access)
     if (!url) continue
     const previous = benchTabs.get(tab.id)
     const id = previous?.href === url.href ? previous.id : crypto.randomUUID()
@@ -90,14 +95,14 @@ async function collectPages(tabId, first, signal, claimed) {
     check()
     const tab = await chrome.tabs.get(tabId).catch(() => null)
     check(tab)
-    const { sites } = await chrome.storage.local.get('sites').catch(() => ({}))
+    const access = await chrome.storage.local.get(['sites', 'allSites']).catch(() => ({}))
     if (claimed && !sources.length && tab) {
       if (tab.pendingUrl && tab.pendingUrl !== first.href) throw new Error('TAPD 页面已跳转，请在浏览器确认登录状态。')
       if (tab.status === 'loading' && (!tab.url || tab.url === 'about:blank') &&
-          !tab.incognito && !tab.discarded && await authorizedOrigin(first, sites)) return { loading: true }
+          !tab.incognito && !tab.discarded && await authorizedOrigin(first, access)) return { loading: true }
       if (tab.url !== first.href) throw new Error('无法访问 TAPD 我的工作，请确认登录状态和站点授权。')
     }
-    const url = await allowedTab(tab, sites)
+    const url = await allowedTab(tab, access)
     if (!url || url.origin !== first.origin) throw new Error('标签已失效、跨站或未获授权，请重新选择。')
     if ((!sources.length && url.href !== first.href) ||
         (action === 'next' && (url.href !== previous.url.href || tab.status === 'loading'))) {
